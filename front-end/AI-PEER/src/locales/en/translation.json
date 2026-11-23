@@ -262,6 +262,14 @@
     "account": "Account"
   },
   "exercise": {
+    "upperBodyTitle": "Upper Body",
+    "lowerBodyTitle": "Lower Body",
+    "coreTitle": "Core",
+    "dynamicBalanceTitle": "Dynamic Balance",
+    "otagoTitle": "Otago (Old)",
+    "assessmentTitle": "Assessment",
+    "noExercisesYet": "No exercises available yet",
+    "level": "Level {{level}}",
     "warmupTitle": "Warm-Up",
     "warmupSubtitle": "Gentle movements to loosen muscles",
     "warmupPurpose": "Light activities to prepare for exercise",

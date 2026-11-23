@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -9,100 +9,42 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter } from "expo-router";
 import { usePrefs } from "../../src/prefs-context";
 import { getExerciseVideos } from "@/src/video";
-import { getTodaysRemainingWorkout } from "@/src/daily-workout";
-import { WorkoutCombo } from "@/src/workout-combos";
-import { getExerciseRules } from "@/src/vision/exercises";
+import { getExercisesByCategory } from "@/src/vision/exercises";
+import { sitToStandRules1, splitSquatRules1 } from "@/src/vision/exercises/lowerBody";
+import { getExerciseCategoryTitleKey, OTAGO_CATEGORIES } from "@/src/exercise-categories";
 import { useTranslation } from "react-i18next";
 import { type ContrastPalette } from "../../src/theme";
 
-type CategoryKey = "warmup" | "strength" | "balance";
+const PEER_CATEGORIES = [
+  { key: "upperBody", icon: "barbell-outline", iconBg: "#E8F0FF" },
+  { key: "lowerBody", icon: "fitness-outline", iconBg: "#DDF5E6" },
+  { key: "core", icon: "body-outline", iconBg: "#FFE9DA" },
+  { key: "dynamicBalance", icon: "walk-outline", iconBg: "#F0E9FF" },
+] as const;
 
-type Category = {
-  key: CategoryKey;
-  title: string;
-  subtitle: string;
-  purpose: string;
-  score: number;
-  icon: keyof typeof Ionicons.glyphMap;
-  iconBg: string;
-};
-
-function exerciseName(id: string): string {
-  return getExerciseRules(id)?.name ?? id;
-}
+const LOWER_BODY_EXERCISES = [sitToStandRules1, splitSquatRules1];
+const OTAGO_VIDEOS = OTAGO_CATEGORIES.flatMap((cat) =>
+  getExerciseVideos(cat).map((video) => ({ ...video, cat }))
+);
 
 export default function ExercisePage() {
   const router = useRouter();
   const { scaled, colors } = usePrefs();
   const { t } = useTranslation();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [todaysWorkout, setTodaysWorkout] = useState<WorkoutCombo | null>(null);
+  const [showOtagoVideos, setShowOtagoVideos] = useState(false);
 
-  const CATEGORIES: Category[] = [
-    {
-      key: "warmup",
-      title: t("exercise.warmupTitle"),
-      subtitle: t("exercise.warmupSubtitle"),
-      purpose: t("exercise.warmupPurpose"),
-      score: 92,
-      icon: "flame-outline",
-      iconBg: "#FFE9DA",
-    },
-    {
-      key: "strength",
-      title: t("exercise.strengthTitle"),
-      subtitle: t("exercise.strengthSubtitle"),
-      purpose: t("exercise.strengthPurpose"),
-      score: 88,
-      icon: "barbell-outline",
-      iconBg: "#E8F0FF",
-    },
-    {
-      key: "balance",
-      title: t("exercise.balanceTitle"),
-      subtitle: t("exercise.balanceSubtitle"),
-      purpose: t("exercise.balancePurpose"),
-      score: 90,
-      icon: "walk-outline",
-      iconBg: "#F0E9FF",
-    },
-  ];
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      getTodaysRemainingWorkout()
-        .then((w) => {
-          if (active) setTodaysWorkout(w);
-        })
-        .catch(console.error);
-      return () => {
-        active = false;
-      };
-    }, [])
-  );
-
-  const [openFolders, setOpenFolders] = useState<Record<CategoryKey, boolean>>({
-    warmup: false,
-    strength: false,
-    balance: false,
-  });
-
-  const startCategory = (key: CategoryKey) => {
+  const startExerciseSession = (cat: (typeof PEER_CATEGORIES)[number]["key"], video: string) => {
     router.replace({
       pathname: "/(tabs)/exercise-session",
-      params: { cat: key },
+      params: { cat, video },
     });
   };
 
-  const toggleFolder = (key: CategoryKey) => {
-    setOpenFolders((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const openVideo = (cat: CategoryKey, exerciseId: string, name: string) => {
+  const openVideo = (cat: (typeof OTAGO_CATEGORIES)[number], exerciseId: string, name: string) => {
     router.replace({
       pathname: "/(tabs)/video-confirm",
       params: {
@@ -113,6 +55,24 @@ export default function ExercisePage() {
     });
   };
 
+  const renderExerciseRow = (id: string, name: string, onPress: () => void, level?: number) => (
+    <TouchableOpacity
+      key={id}
+      accessibilityRole="button"
+      activeOpacity={0.85}
+      onPress={onPress}
+      style={styles.exerciseRow}
+    >
+      <Ionicons name="play-circle-outline" size={26} color={colors.accent} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.exerciseName}>{name}</Text>
+        {level != null && (
+          <Text style={styles.exerciseLevel}>{t("exercise.level", { level })}</Text>
+        )}
+      </View>
+      <Ionicons name="chevron-forward-outline" size={18} color={colors.muted} />
+    </TouchableOpacity>
+  );
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -159,143 +119,70 @@ export default function ExercisePage() {
           <Text style={styles.centerSub}>{t("exercise.categoriesDescription")}</Text>
         </View>
 
-        {/* Today's Workout */}
-        {todaysWorkout && (
-          <View style={styles.todayCard}>
-            <View style={styles.todayHeader}>
-              <View style={[styles.iconCircle, { backgroundColor: "#FFE9DA" }]}>
-                <Ionicons name="fitness-outline" size={18} color="#8A5A3C" />
-              </View>
-              <Text style={styles.todayTitle}>{t("exercise.todayWorkout")}</Text>
-            </View>
+        {PEER_CATEGORIES.map(({ key, icon, iconBg }) => {
+          const exercises = key === "lowerBody" ? LOWER_BODY_EXERCISES : getExercisesByCategory(key);
 
-            {([
-              { label: t("exercise.warmupTitle"), ids: todaysWorkout.warmup, cat: "warmup" as CategoryKey },
-              { label: t("exercise.strengthTitle"), ids: todaysWorkout.strength, cat: "strength" as CategoryKey },
-              { label: t("exercise.balanceTitle"), ids: todaysWorkout.balance, cat: "balance" as CategoryKey },
-            ]).map((group) => (
-              <View key={group.label} style={styles.todayGroup}>
-                <Text style={styles.todayGroupLabel}>{group.label}</Text>
-                {group.ids.map((id) => (
-                  <TouchableOpacity
-                    key={id}
-                    style={styles.todayExercise}
-                    activeOpacity={0.8}
-                    onPress={() => openVideo(group.cat, id, exerciseName(id))}
-                  >
-                    <Ionicons name="play-circle-outline" size={18} color={colors.accent} />
-                    <Text style={styles.todayExerciseText}>{exerciseName(id)}</Text>
-                    <Ionicons name="chevron-forward" size={14} color={colors.muted} />
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* Category cards */}
-        <View style={{ gap: 18 }}>
-          {CATEGORIES.map((c) => {
-            const videos = getExerciseVideos(c.key);
-            const isOpen = openFolders[c.key];
-
-            return (
-              <View key={c.key} style={styles.categoryCard}>
-                {/* Top row */}
-                <View style={styles.catTopRow}>
-                  <View style={[styles.iconCircle, { backgroundColor: c.iconBg }]}>
-                    <Ionicons name={c.icon} size={18} color="#8A5A3C" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.catTitle}>{c.title}</Text>
-                    <Text style={styles.catSubtitle}>{c.subtitle}</Text>
-                  </View>
+          return (
+            <View key={key} style={styles.categoryCard}>
+              <View style={styles.catTopRow}>
+                <View style={[styles.iconCircle, { backgroundColor: iconBg }]}>
+                  <Ionicons name={icon} size={18} color="#8A5A3C" />
                 </View>
-
-                {/* Info strip */}
-                <View style={styles.infoStrip}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.infoText}>
-                      <Text style={styles.infoLabel}>{t("exercise.purpose")}</Text> {c.purpose}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* ✅ Folder tab (Videos) */}
-                <View style={{ marginTop: 12 }}>
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={() => toggleFolder(c.key)}
-                    style={styles.folderTab}
-                  >
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <Ionicons
-                        name="folder-open-outline"
-                        size={18}
-                        color={colors.text}
-                      />
-                      <Text style={styles.folderTitle}>{t("exercise.videos")}</Text>
-                      <View style={styles.countPill}>
-                        <Text style={styles.countText}>{videos.length}</Text>
-                      </View>
-                    </View>
-
-                    <Ionicons
-                      name={
-                        isOpen ? "chevron-up-outline" : "chevron-down-outline"
-                      }
-                      size={18}
-                      color={colors.muted}
-                    />
-                  </TouchableOpacity>
-
-                  {/* ✅ Placeholder-only list (no thumbnails yet) */}
-                  {isOpen && (
-                    <View style={styles.videoList}>
-                      {videos.map((v) => (
-                        <TouchableOpacity
-                          key={v.exerciseId}
-                          activeOpacity={0.85}
-                          onPress={() => openVideo(c.key, v.exerciseId, v.name)}
-                          style={styles.videoRow}
-                        >
-                          <View style={styles.videoPlaceholderIcon}>
-                            <Ionicons
-                              name="play-circle-outline"
-                              size={26}
-                              color={colors.muted}
-                            />
-                          </View>
-
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.videoName}>
-                              {v.name}
-                            </Text>
-                          </View>
-
-                          <Ionicons
-                            name="chevron-forward-outline"
-                            size={18}
-                            color={colors.muted}
-                          />
-                        </TouchableOpacity>
-                      ))}
-                    </View>
+                <Text accessibilityRole="header" style={styles.catTitle}>
+                  {t(getExerciseCategoryTitleKey(key))}
+                </Text>
+              </View>
+              {exercises.length > 0 ? (
+                <View style={styles.exerciseList}>
+                  {exercises.map(({ id, name, level }) =>
+                    renderExerciseRow(id, name, () => startExerciseSession(key, id), level)
                   )}
                 </View>
+              ) : (
+                <Text style={styles.emptyCategory}>{t("exercise.noExercisesYet")}</Text>
+              )}
+            </View>
+          );
+        })}
 
-                {/* Start button */}
-                <TouchableOpacity
-                  style={styles.startBtn}
-                  activeOpacity={0.9}
-                  onPress={() => startCategory(c.key)}
-                >
-                  <Ionicons name="play" size={16} color="#FFF" />
-                  <Text style={styles.startText}>{t("exercise.start")} {c.title}</Text>
-                </TouchableOpacity>
+        <View style={styles.categoryCard}>
+          <View style={styles.catTopRow}>
+            <View style={[styles.iconCircle, { backgroundColor: "#FFE9DA" }]}>
+              <Ionicons name="archive-outline" size={18} color="#8A5A3C" />
+            </View>
+            <Text accessibilityRole="header" style={styles.catTitle}>
+              {t("exercise.otagoTitle")}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showOtagoVideos }}
+            activeOpacity={0.85}
+            onPress={() => setShowOtagoVideos((show) => !show)}
+            style={styles.folderTab}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="folder-open-outline" size={18} color={colors.text} />
+              <Text style={styles.folderTitle}>{t("exercise.videos")}</Text>
+              <View style={styles.countPill}>
+                <Text style={styles.countText}>{OTAGO_VIDEOS.length}</Text>
               </View>
-            );
-          })}
+            </View>
+            <Ionicons
+              name={showOtagoVideos ? "chevron-up-outline" : "chevron-down-outline"}
+              size={18}
+              color={colors.muted}
+            />
+          </TouchableOpacity>
+
+          {showOtagoVideos && (
+            <View style={styles.exerciseList}>
+              {OTAGO_VIDEOS.map(({ cat, exerciseId, name }) =>
+                renderExerciseRow(exerciseId, name, () => openVideo(cat, exerciseId, name))
+              )}
+            </View>
+          )}
         </View>
 
         <View style={{ height: 28 }} />
@@ -307,8 +194,6 @@ export default function ExercisePage() {
 const createStyles = (colors: ContrastPalette) => {
   const beige = colors.background;
   const beigeTrack = colors.bgTile;
-  const beigeStrip = colors.bgTile;
-  const beigeDark = colors.bgTile;
   const warmRed = colors.accent;
 
   return StyleSheet.create({
@@ -367,34 +252,11 @@ const createStyles = (colors: ContrastPalette) => {
     justifyContent: "center",
   },
   catTitle: { fontSize: 14, fontWeight: "900", color: colors.text },
-  catSubtitle: { marginTop: 2, color: colors.muted, fontWeight: "600" },
-
-  infoStrip: {
-    marginTop: 14,
-    backgroundColor: beigeStrip,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  infoText: { color: colors.text, fontWeight: "600" },
-  infoLabel: { fontWeight: "900" },
-
-  scorePill: {
-    backgroundColor: "#DDF5E6",
-    borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: "#BDE8CC",
-    alignSelf: "flex-end",
-  },
-  scoreText: { fontWeight: "900", color: "#1E7A3A" },
+  emptyCategory: { marginTop: 8, color: colors.muted },
 
   /** Folder tab + list */
   folderTab: {
+    marginTop: 12,
     backgroundColor: "#FFF7F1",
     borderWidth: 1,
     borderColor: "#F0E0D4",
@@ -416,8 +278,8 @@ const createStyles = (colors: ContrastPalette) => {
   },
   countText: { fontWeight: "900", color: colors.muted, fontSize: 12 },
 
-  videoList: { marginTop: 10, gap: 10 },
-  videoRow: {
+  exerciseList: { marginTop: 10, gap: 10 },
+  exerciseRow: {
     backgroundColor: colors.bgTile,
     borderRadius: 12,
     borderWidth: 1,
@@ -427,60 +289,7 @@ const createStyles = (colors: ContrastPalette) => {
     alignItems: "center",
     gap: 10,
   },
-  videoPlaceholderIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
-    backgroundColor: beigeStrip,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: beigeDark,
-  },
-  videoName: { fontWeight: "900", color: colors.text },
-  videoMeta: { marginTop: 2, color: colors.muted, fontWeight: "700", fontSize: 12 },
-
-  startBtn: {
-    marginTop: 12,
-    backgroundColor: warmRed,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    gap: 8,
-  },
-  startText: { color: "#FFF", fontWeight: "900" },
-
-  todayCard: {
-    backgroundColor: colors.bgTile,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 18,
-    ...Platform.select({
-      ios: { shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
-      android: { elevation: 1.5 },
-    }),
-  },
-  todayHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 12,
-  },
-  todayTitle: { fontSize: 16, fontWeight: "900", color: colors.text },
-  todayGroup: { marginBottom: 10 },
-  todayGroupLabel: { fontSize: 12, fontWeight: "900", color: colors.muted, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 },
-  todayExercise: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#F7F2EE",
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    marginBottom: 6,
-  },
-  todayExerciseText: { flex: 1, fontWeight: "800", color: colors.text },
+  exerciseName: { fontWeight: "900", color: colors.text },
+  exerciseLevel: { marginTop: 2, color: colors.muted, fontWeight: "700", fontSize: 12 },
   });
 };

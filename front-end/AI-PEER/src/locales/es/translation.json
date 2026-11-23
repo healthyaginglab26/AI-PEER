@@ -262,6 +262,14 @@
     "account": "Cuenta"
   },
   "exercise": {
+    "upperBodyTitle": "Tren superior",
+    "lowerBodyTitle": "Tren inferior",
+    "coreTitle": "Zona central",
+    "dynamicBalanceTitle": "Equilibrio dinámico",
+    "otagoTitle": "Otago (anterior)",
+    "assessmentTitle": "Evaluación",
+    "noExercisesYet": "Aún no hay ejercicios disponibles",
+    "level": "Nivel {{level}}",
     "warmupTitle": "Calentamiento",
     "warmupSubtitle": "Movimientos suaves para aflojar los músculos",
     "warmupPurpose": "Actividades ligeras para prepararse para el ejercicio",

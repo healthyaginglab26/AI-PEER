@@ -26,6 +26,7 @@ import { SkeletonOverlay } from "@/src/vision/components/SkeletonOverlay";
 import { GuideOverlay } from "@/src/vision/components/GuideOverlay";
 import { GestureCountdownOverlay } from "@/components/GestureCountdownOverlay";
 import { getExerciseRules } from "@/src/vision/exercises";
+import { getExerciseCategoryTitleKey, type ExerciseCategory } from "@/src/exercise-categories";
 import {
   submitCompletedActivity,
   ExerciseActivityCategory,
@@ -34,8 +35,6 @@ import {
 } from "@/src/exercise-activity-storage";
 import { usePrefs } from "../../src/prefs-context";
 import { type ContrastPalette } from "../../src/theme";
-
-type CatKey = "warmup" | "strength" | "balance" | 'upperBody' | 'lowerBody' | 'core' | 'dynamicBalance';
 
 function toActivityCategory(
   cat?: string,
@@ -60,19 +59,13 @@ export default function ExerciseSessionPage() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const warmRed = colors.accent;
   const params = useLocalSearchParams<{
-    cat?: CatKey;
+    cat?: ExerciseCategory;
     video?: string;
     label?: string;
     duration?: string;
   }>();
 
-  const prettyCat = (cat?: string) => {
-    if (cat === "warmup") return t("exercise.warmupTitle");
-    if (cat === "strength") return t("exercise.strengthTitle");
-    if (cat === "balance") return t("exercise.balanceTitle");
-    return t("exercise.exercise");
-  }
-  const title = useMemo(() => prettyCat(params.cat), [params.cat]);
+  const title = t(getExerciseCategoryTitleKey(params.cat));
   const exerciseId = params.video || `${params.cat || "warmup"}-1`;
   const exerciseRule = useMemo(() => getExerciseRules(exerciseId), [exerciseId]);
   const exerciseName = params.label || exerciseRule?.name || exerciseId;

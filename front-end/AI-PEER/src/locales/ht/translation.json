@@ -262,6 +262,14 @@
     "account": "Kont"
   },
   "exercise": {
+    "upperBodyTitle": "Pati anwo kò a",
+    "lowerBodyTitle": "Pati anba kò a",
+    "coreTitle": "Misk mitan kò a",
+    "dynamicBalanceTitle": "Ekilib an mouvman",
+    "otagoTitle": "Otago (ansyen)",
+    "assessmentTitle": "Evalyasyon",
+    "noExercisesYet": "Poko gen egzèsis ki disponib",
+    "level": "Nivo {{level}}",
     "warmupTitle": "Chofaj",
     "warmupSubtitle": "Mouvman dous pou lache misk",
     "warmupPurpose": "Aktivite lejè pou prepare pou egzèsis",

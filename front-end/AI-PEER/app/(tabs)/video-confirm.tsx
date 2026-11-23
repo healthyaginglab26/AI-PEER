@@ -13,12 +13,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Video, ResizeMode } from "expo-av";
 import { fetchVideoUrl, VideoResponse } from "@/src/video";
+import { getExerciseCategoryTitleKey, type ExerciseCategory } from "@/src/exercise-categories";
 import { useAuth } from "@/src/auth/AuthContext";
 import { useTranslation } from "react-i18next";
 import { usePrefs } from "../../src/prefs-context";
 import { type ContrastPalette } from "../../src/theme";
-
-type CatKey = "warmup" | "strength" | "balance" | "assessment";
 
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -34,7 +33,7 @@ export default function VideoConfirmPage() {
   const { token } = useAuth();
   const { t } = useTranslation();
   const params = useLocalSearchParams<{
-    cat?: CatKey;
+    cat?: ExerciseCategory;
     video?: string;
     label?: string;
     nextRoute?: string;
@@ -42,15 +41,7 @@ export default function VideoConfirmPage() {
   }>();
   const backRoute = (params.backRoute ?? "/(tabs)/exercise") as any;
 
-  const prettyCat = (cat?: string) => {
-    if (cat === "warmup") return t("exercise.warmupTitle");
-    if (cat === "strength") return t("exercise.strengthTitle");
-    if (cat === "balance") return t("exercise.balanceTitle");
-    if (cat === "assessment") return "Assessment";
-    return t("exercise.exercise");
-  }
-
-  const catTitle = useMemo(() => prettyCat(params.cat), [params.cat]);
+  const catTitle = t(getExerciseCategoryTitleKey(params.cat));
   const exerciseLabel = params.label ?? t("exercise.exercise");
 
   const [videoData, setVideoData] = useState<VideoResponse | null>(null);

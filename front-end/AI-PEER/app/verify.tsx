@@ -3,9 +3,14 @@ import { useState, useEffect, useMemo } from "react";
 import { View, Text, TextInput, Keyboard, KeyboardAvoidingView, Platform, TouchableWithoutFeedback, TouchableOpacity, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { signInWithCustomToken } from "firebase/auth";
-import { auth } from "../src/firebaseClient";
 import { api } from "../src/api";
+import {
+  confirmPhoneCode,
+  finishPhoneVerification,
+  hasPendingVerification,
+  nativePhoneAuthAvailable,
+  phoneAuthErrorMessage,
+} from "../src/auth/phoneVerification";
 import { setRefreshToken } from "../src/auth/tokenStore";
 import { useAuth } from "../src/auth";
 import { usePrefs } from "../src/prefs-context";
