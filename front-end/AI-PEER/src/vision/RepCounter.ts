@@ -3,6 +3,7 @@ import { RepConfig } from './exercises/types';
 import { calculateAngle, calculateAngle3D, isConfident } from './exercises/utils';
 
 type RepPhase = 'idle' | 'in_start' | 'in_end';
+type Measurement = {primary: number, secondary: number | null};
 
 /** Per-rep angle summary captured each time the rep counter increments.
  *  Field names use "Angle" but for distance-mode reps these are normalized
@@ -44,6 +45,9 @@ export class RepCounter {
   private _repHistory: RepHistoryEntry[] = [];
 
   constructor(config: RepConfig) {
+    if(config.secondaryConfig && (!(config.secondaryConfig.keypoints ?? config.secondaryKeypoints) || config.mode !== 'angle')) {
+      console.warn('RepCounter: secondaryConfig requires secondary keypoints and angle mode');
+    }
     this.config = config;
   }
 
@@ -71,8 +75,9 @@ export class RepCounter {
     this._repHistory = [];
   }
 
-  private computeValue(pose: Pose): number | null {
-    const { keypoints, secondaryKeypoints, mode } = this.config;
+  private computeValue(pose: Pose): Measurement | null {
+    const { keypoints, secondaryKeypoints: legacySecondaryKeypoints, secondaryConfig, mode } = this.config;
+    const secondaryKeypoints = secondaryConfig?.keypoints ?? legacySecondaryKeypoints;
     const [kp1Name, kp2Name, kp3Name] = keypoints;
 
     const kp1 = pose.keypoints.find(k => k.name === kp1Name);
@@ -93,19 +98,19 @@ export class RepCounter {
       const torsoHeight = Math.abs(kp3.y - kp2.y);
       const ratio = torsoHeight > 0.01 ? dist / torsoHeight : 0;
       this._debugPositions = `dx:${dx.toFixed(3)} dy:${dy.toFixed(3)} dist:${dist.toFixed(3)} norm:${ratio.toFixed(3)}`;
-      return ratio;
+      return {primary: ratio, secondary: null};
     }
 
     if (mode === 'angle3d') {
       const angle3d = calculateAngle3D(kp1, kp2, kp3);
       this._debugPositions = `3D ${kp3Name}: (${kp3.x.toFixed(3)}, ${kp3.y.toFixed(3)}, z:${(kp3.z ?? 0).toFixed(3)})`;
-      return angle3d;
+      return {primary: angle3d, secondary: null};
     }
 
     // default: angle mode (2D)
     const angle1 = calculateAngle(kp1, kp2, kp3);
 
-    // bilateral: also require the secondary side's keypoints, average the two angles
+    // bilateral: also require the secondary side's keypoints, average angles only if no secondaryConfig is present. If secondaryConfig is present, treat the two sides independently and don't average.
     if (secondaryKeypoints) {
       const [s1Name, s2Name, s3Name] = secondaryKeypoints;
       const s1 = pose.keypoints.find(k => k.name === s1Name);
@@ -118,26 +123,47 @@ export class RepCounter {
       if (!isConfident(s1) || !isConfident(s2) || !isConfident(s3)) return null;
 
       const angle2 = calculateAngle(s1, s2, s3);
+
+      if(this.config.secondaryConfig) {
+        // independent check: don't average
+        this._debugPositions = `P:${angle1.toFixed(0)}° S:${angle2.toFixed(0)}°`;
+        return { primary: angle1, secondary: angle2 };
+      }
+
       const avg = (angle1 + angle2) / 2;
       this._debugPositions = `L:${angle1.toFixed(0)}° R:${angle2.toFixed(0)}° avg:${avg.toFixed(0)}°`;
-      return avg;
+      return {primary: avg, secondary: null};
     }
 
     this._debugPositions = `${kp3Name}: (${kp3.x.toFixed(3)}, ${kp3.y.toFixed(3)})`;
-    return angle1;
+    return {primary: angle1, secondary: null};
   }
 
   update(pose: Pose): number {
-    const { startMin, startMax, endMin, endMax, mode } = this.config;
+    const { startMin, startMax, endMin, endMax, mode, secondaryConfig } = this.config;
     const minMovement = mode === 'distance' ? MIN_MOVEMENT_DISTANCE : MIN_MOVEMENT_ANGLE;
 
-    const value = this.computeValue(pose);
-    if (value === null) return this._count;
+    const measurement = this.computeValue(pose);
+    if (measurement === null) return this._count;
+
+    const { primary: value, secondary } = measurement;
+
+    // secondaryConfig present but no valid secondary measurement: skip the frame
+    // (same treatment as low confidence) so it can never count as a pass
+    if (secondaryConfig && secondary === null) return this._count;
 
     this._lastAngle = Math.round(value * (mode === 'distance' ? 1000 : 10)) / (mode === 'distance' ? 1000 : 10);
 
-    const inStart = value >= startMin && value <= startMax;
-    const inEnd = value >= endMin && value <= endMax;
+    const primaryInStart = value >= startMin && value <= startMax;
+    const primaryInEnd = value >= endMin && value <= endMax;
+
+    const secondaryInStart = !secondaryConfig ||
+      (secondary! >= secondaryConfig.startMin && secondary! <= secondaryConfig.startMax);
+    const secondaryInEnd = !secondaryConfig ||
+      (secondary! >= secondaryConfig.endMin && secondary! <= secondaryConfig.endMax);
+
+    const inStart = primaryInStart && secondaryInStart;
+    const inEnd = primaryInEnd && secondaryInEnd;
 
     // track consecutive frames in the same zone
     const currentZone: 'start' | 'end' | 'none' = inStart ? 'start' : inEnd ? 'end' : 'none';
