@@ -1,14 +1,12 @@
 // src/auth/phoneVerification.ts
 //
-// SMS 2FA through the Firebase native SDK (Android).
+// SMS 2FA through the Firebase native SDK.
 //
 // Google now rejects SMS requests sent from our API server without app
 // verification (MISSING_CLIENT_IDENTIFIER). The native SDK can prove the
 // request comes from the real app (Play Integrity, or a reCAPTCHA fallback),
 // so the app now sends and confirms the code itself and hands the backend a
 // Firebase ID token as proof (POST /auth/phone-login).
-//
-// iOS isn't linked yet (see react-native.config.js) and keeps the old flow.
 
 import { Platform } from "react-native";
 
@@ -30,13 +28,24 @@ const isMockFirebase =
   process.env.EXPO_PUBLIC_USE_EMULATOR === "true" ||
   process.env.EXPO_PUBLIC_FIREBASE_API_KEY === "mock-api-key-for-local-dev";
 
-export const nativePhoneAuthAvailable = Platform.OS === "android" && !isMockFirebase;
-
 function nativeAuth() {
   // Lazy require so platforms without the native module never load it.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- must stay lazy: iOS has no native module linked yet
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require("@react-native-firebase/auth").default();
 }
+
+function nativeFirebaseConfigured() {
+  try {
+    nativeAuth();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const nativePhoneAuthAvailable =
+  !isMockFirebase &&
+  (Platform.OS === "android" || (Platform.OS === "ios" && nativeFirebaseConfigured()));
 
 export function toE164(phone: string) {
   const d = (phone || "").replace(/\D/g, "");
@@ -103,9 +112,21 @@ export function phoneAuthErrorMessage(e: any): string | null {
       return "Too many attempts. Please try again later.";
     case "auth/network-request-failed":
       return "No internet connection. Please try again.";
+    case "auth/popup-closed-by-user":
+    case "auth/web-context-cancelled":
+      return "Verification was cancelled. Please try again.";
+    case "auth/captcha-check-failed":
+      return "Verification check failed. Please try again.";
     case "auth/app-not-authorized":
     case "auth/missing-client-identifier":
-      return "This app build isn't registered with Firebase yet (SHA fingerprint / Play Integrity).";
+    case "auth/invalid-app-credential":
+    case "auth/missing-app-credential":
+    case "auth/missing-apns-token":
+    case "auth/notification-not-forwarded":
+    case "auth/app-not-verified":
+      return Platform.OS === "ios"
+        ? "This iPhone build isn't registered with Firebase yet (bundle ID / GoogleService-Info.plist)."
+        : "This app build isn't registered with Firebase yet (SHA fingerprint / Play Integrity).";
     default:
       return null;
   }
