@@ -313,6 +313,26 @@ If you are on macOS and developing for iOS:
    ```
    Select simulator or physical device and press **Cmd+R** to build. *(Do not use `npx expo run:ios` as this is an Expo bare workflow project).*
 
+### Phone login on iOS (Firebase)
+
+Login sends the SMS code through the Firebase native SDK on iOS, the same way it does on Android. Google rejects SMS requests sent from the API server, so an iOS build without the Firebase config can't log in with a real phone number.
+
+1. **Check the bundle ID.** In Xcode, open the `AIPEER` target → **Signing & Capabilities**, pick your team, and note the **Bundle Identifier**. If Xcode says the ID is not available, change it to one your team owns (for example `edu.ucf.aipeer`).
+2. **Register the iOS app in Firebase.** Firebase console → **Project settings** → **Your apps** → **Add app** → **iOS**, using that exact bundle ID. Download `GoogleService-Info.plist`.
+3. **Drop the file in place:** `front-end/AI-PEER/ios/AIPEER/GoogleService-Info.plist`. It is gitignored, so share it with the team privately and never commit it. You don't need to add it to the Xcode project. The `[AI-PEER] Firebase iOS config` build phase copies it into the app and registers the reCAPTCHA URL scheme Firebase needs.
+4. **Reinstall pods** (React Native Firebase needs static frameworks, so the first install and build take longer):
+   ```bash
+   cd front-end/AI-PEER/ios && pod install
+   ```
+5. **Build and log in.** The build log should show `Registered Firebase phone auth URL schemes`. If the plist is missing, the build still succeeds with a warning and phone login stays off. If the plist's bundle ID doesn't match the build, the build log warns about it.
+
+On the simulator, and on devices without push set up, Firebase shows a short reCAPTCHA screen before sending the text. To skip it on real iPhones (requires the paid Apple Developer team):
+- In Xcode → **Signing & Capabilities**, add **Push Notifications** and **Background Modes** → **Remote notifications**. Free personal teams can't sign builds that include Push Notifications, so leave this off unless you're on the paid team.
+- In the Apple Developer portal → **Keys**, create an **APNs** key and download the `.p8` file.
+- In Firebase → **Project settings** → **Cloud Messaging** → **Apple app configuration**, upload the key with its Key ID and your Team ID.
+
+To test without sending real texts, add a fictional number and code under Firebase → **Authentication** → **Sign-in method** → **Phone** → **Phone numbers for testing**.
+
 ---
 
 ## Local Firebase Functions Emulator (Optional)

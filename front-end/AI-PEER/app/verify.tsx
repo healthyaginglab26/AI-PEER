@@ -7,6 +7,13 @@ import { signInWithCustomToken } from "firebase/auth";
 import { auth } from "../src/firebaseClient";
 import { api } from "../src/api";
 import { setRefreshToken } from "../src/auth/tokenStore";
+import {
+  nativePhoneAuthAvailable,
+  hasPendingVerification,
+  confirmPhoneCode,
+  finishPhoneVerification,
+  phoneAuthErrorMessage,
+} from "../src/auth/phoneVerification";
 import { useAuth } from "../src/auth";
 import { usePrefs } from "../src/prefs-context";
 import { type ContrastPalette, scaleFontSizes, spacing, radii } from "../src/theme";
