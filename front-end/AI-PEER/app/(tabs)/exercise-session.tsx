@@ -153,13 +153,16 @@ export default function ExerciseSessionPage() {
   const totalSets = isUnilateral ? setsPerSide * 2 : setsPerSide;
   const [currentSet, setCurrentSet] = useState(1);
   const [setComplete, setSetComplete] = useState(false);
+  const isRightSide = currentSet > setsPerSide;
   const currentSide = isUnilateral
-    ? currentSet <= setsPerSide ? t("exercise-session.leftSide") : t("exercise-session.rightSide")
+    ? t(isRightSide ? "exercise-session.rightSide" : "exercise-session.leftSide")
     : null;
-  // exercise ID with -right suffix for right-side sets
-  const trackingExerciseId = isUnilateral && currentSide === "Right"
-    ? `${exerciseId}-right`
-    : exerciseId;
+  const rightSideExerciseId = exerciseRule?.rightSideExerciseId ?? `${exerciseId}-right`;
+  const getTrackingIdForSet = useCallback(
+    (set: number) => isUnilateral && set > setsPerSide ? rightSideExerciseId : exerciseId,
+    [exerciseId, isUnilateral, rightSideExerciseId, setsPerSide]
+  );
+  const trackingExerciseId = getTrackingIdForSet(currentSet);
   // next set's side (for display in between-set screen)
   const nextSide = isUnilateral
     ? (currentSet + 1) <= setsPerSide ? t("exercise-session.leftSide") : t("exercise-session.rightSide")
@@ -168,12 +171,8 @@ export default function ExerciseSessionPage() {
   // the exercise rule the user is *about* to perform — used to source the
   // cameraPrompt shown in the placeholder. While the between-set screen is
   // up (setComplete === true), we look ahead one set so the prompt switches
-  // to the right-side variant before sets 4-6 begin.
-  const upcomingTrackingId = useMemo(() => {
-    if (!isUnilateral) return exerciseId;
-    const targetSet = setComplete ? currentSet + 1 : currentSet;
-    return targetSet > setsPerSide ? `${exerciseId}-right` : exerciseId;
-  }, [setComplete, currentSet, isUnilateral, setsPerSide, exerciseId]);
+  // to the right-side variant before the first right-side set begins.
+  const upcomingTrackingId = getTrackingIdForSet(setComplete ? currentSet + 1 : currentSet);
   const upcomingRule = useMemo(
     () => getExerciseRules(upcomingTrackingId),
     [upcomingTrackingId]
@@ -298,7 +297,7 @@ export default function ExerciseSessionPage() {
     const repConfigHasSecondary =
       !!exerciseRule?.repConfig?.secondaryKeypoints;
     const setSide: "left" | "right" | "both" = isUnilateral
-      ? currentSide === "Right"
+      ? isRightSide
         ? "right"
         : "left"
       : repConfigHasSecondary
@@ -410,12 +409,7 @@ export default function ExerciseSessionPage() {
       // flow for the next set. the user raises arms again to start the next
       // set; we don't render a manual "Next Set" button anymore.
       setSetComplete(true);
-      const nextSet = currentSet + 1;
-      const nextTrackingId =
-        isUnilateral && nextSet > setsPerSide
-          ? `${exerciseId}-right`
-          : exerciseId;
-      startGestureWatch(nextTrackingId);
+      startGestureWatch(getTrackingIdForSet(currentSet + 1));
     }
   }, [
     currentSet,
@@ -427,8 +421,8 @@ export default function ExerciseSessionPage() {
     exerciseName,
     activityCategory,
     isUnilateral,
-    setsPerSide,
-    currentSide,
+    getTrackingIdForSet,
+    isRightSide,
     exerciseRule,
     getRepHistory,
     resetActivityAccumulators,
@@ -580,6 +574,7 @@ export default function ExerciseSessionPage() {
         <Text style={styles.pageTitle}>{title} {t("exercise-session.session")}</Text>
         <Text style={styles.pageSub}>
           {exerciseName}
+          {exerciseRule?.level != null && ` · ${t("exercise.level", { level: exerciseRule.level })}`}
         </Text>
 
         {/* camera / preview area */}
@@ -630,7 +625,7 @@ export default function ExerciseSessionPage() {
             <>
               <GuideOverlay
                 pose={currentPose}
-                exerciseId={exerciseId}
+                exerciseId={upcomingTrackingId}
                 width={containerSize.width}
                 height={containerSize.height}
                 isFrontCamera

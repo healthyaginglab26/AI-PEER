@@ -157,6 +157,8 @@ export type ExerciseRule = {
   totalSets?: number;
   /** Whether this exercise is performed one side at a time (left then right) */
   unilateral?: boolean;
+  /** Right-side rule ID when it differs from the default <id>-right. */
+  rightSideExerciseId?: string;
   /** Camera positioning guidance shown before exercise starts */
   cameraPrompt?: string;
 };

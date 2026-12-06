@@ -8,7 +8,7 @@ import { ExerciseRule } from '../types';
 
 export const standHamCurlL3Rules: ExerciseRule = {
   id: 'lowerBody-5-3l',
-  name: 'Standing Hamstring Curl Left',
+  name: 'Standing Hamstring Curl',
   category: 'lowerBody',
   level: 3,
   repConfig: {
@@ -19,6 +19,7 @@ export const standHamCurlL3Rules: ExerciseRule = {
   },
   totalSets: 1,
   unilateral: true,
+  rightSideExerciseId: 'lowerBody-5-3r',
   cameraPrompt: 'Stand sideways so the camera sees your LEFT side — your left shoulder should be the one closest to the camera, not your face. Your full body, from head to feet, must be visible in frame. Place your phone about 6-8 feet away.',
   checks: [
     {

@@ -12,8 +12,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { usePrefs } from "../../src/prefs-context";
 import { getExerciseVideos } from "@/src/video";
-import { getExercisesByCategory } from "@/src/vision/exercises";
-import { sitToStandRules1, splitSquatRules1 } from "@/src/vision/exercises/lowerBody";
+import { getExercisesByCategory, type ExerciseRule } from "@/src/vision/exercises";
 import { getExerciseCategoryTitleKey, OTAGO_CATEGORIES } from "@/src/exercise-categories";
 import { useTranslation } from "react-i18next";
 import { type ContrastPalette } from "../../src/theme";
@@ -25,19 +24,42 @@ const PEER_CATEGORIES = [
   { key: "dynamicBalance", icon: "walk-outline", iconBg: "#F0E9FF" },
 ] as const;
 
-const LOWER_BODY_EXERCISES = [sitToStandRules1, splitSquatRules1];
+type PeerCategory = (typeof PEER_CATEGORIES)[number]["key"];
+
 const OTAGO_VIDEOS = OTAGO_CATEGORIES.flatMap((cat) =>
   getExerciseVideos(cat).map((video) => ({ ...video, cat }))
 );
+
+function groupExerciseLevels(rules: ExerciseRule[]) {
+  const rightSideIds = new Set(rules.map((rule) => rule.rightSideExerciseId));
+  const exercises = new Map<string, ExerciseRule[]>();
+
+  for (const rule of rules) {
+    if (rightSideIds.has(rule.id)) continue;
+    const levels = exercises.get(rule.name) ?? [];
+    levels.push(rule);
+    exercises.set(rule.name, levels);
+  }
+
+  return Array.from(exercises.values(), (levels) =>
+    levels.sort((a, b) => (a.level ?? 0) - (b.level ?? 0))
+  );
+}
+
+const PEER_EXERCISE_CATEGORIES = PEER_CATEGORIES.map((category) => ({
+  ...category,
+  exercises: groupExerciseLevels(getExercisesByCategory(category.key)),
+}));
 
 export default function ExercisePage() {
   const router = useRouter();
   const { scaled, colors } = usePrefs();
   const { t } = useTranslation();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [expandedExerciseId, setExpandedExerciseId] = useState<string | null>(null);
   const [showOtagoVideos, setShowOtagoVideos] = useState(false);
 
-  const startExerciseSession = (cat: (typeof PEER_CATEGORIES)[number]["key"], video: string) => {
+  const startExerciseSession = (cat: PeerCategory, video: string) => {
     router.replace({
       pathname: "/(tabs)/exercise-session",
       params: { cat, video },
@@ -55,24 +77,53 @@ export default function ExercisePage() {
     });
   };
 
-  const renderExerciseRow = (id: string, name: string, onPress: () => void, level?: number) => (
-    <TouchableOpacity
-      key={id}
-      accessibilityRole="button"
-      activeOpacity={0.85}
-      onPress={onPress}
-      style={styles.exerciseRow}
-    >
-      <Ionicons name="play-circle-outline" size={26} color={colors.accent} />
-      <View style={{ flex: 1 }}>
+  const renderExerciseRow = (id: string, name: string, onPress: () => void, expanded?: boolean) => {
+    const opensLevels = expanded !== undefined;
+    const levelChevron = expanded ? "chevron-up-outline" : "chevron-down-outline";
+
+    return (
+      <TouchableOpacity
+        key={id}
+        accessibilityRole="button"
+        accessibilityState={opensLevels ? { expanded } : undefined}
+        activeOpacity={0.85}
+        onPress={onPress}
+        style={styles.exerciseRow}
+      >
+        <Ionicons name={opensLevels ? "list-outline" : "play-circle-outline"} size={26} color={colors.accent} />
         <Text style={styles.exerciseName}>{name}</Text>
-        {level != null && (
-          <Text style={styles.exerciseLevel}>{t("exercise.level", { level })}</Text>
+        <Ionicons name={opensLevels ? levelChevron : "chevron-forward-outline"} size={18} color={colors.muted} />
+      </TouchableOpacity>
+    );
+  };
+
+  const renderExercise = (category: PeerCategory, levels: ExerciseRule[]) => {
+    const [first] = levels;
+    if (levels.length === 1 && first.level == null) {
+      return renderExerciseRow(first.id, first.name, () => startExerciseSession(category, first.id));
+    }
+
+    const expanded = expandedExerciseId === first.id;
+    return (
+      <View key={first.id}>
+        {renderExerciseRow(
+          first.id,
+          first.name,
+          () => setExpandedExerciseId((current) => current === first.id ? null : first.id),
+          expanded
+        )}
+        {expanded && (
+          <View style={[styles.exerciseList, styles.levelList]}>
+            {levels.map(({ id, name, level }) => renderExerciseRow(
+              id,
+              level == null ? name : t("exercise.level", { level }),
+              () => startExerciseSession(category, id)
+            ))}
+          </View>
         )}
       </View>
-      <Ionicons name="chevron-forward-outline" size={18} color={colors.muted} />
-    </TouchableOpacity>
-  );
+    );
+  };
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -119,31 +170,25 @@ export default function ExercisePage() {
           <Text style={styles.centerSub}>{t("exercise.categoriesDescription")}</Text>
         </View>
 
-        {PEER_CATEGORIES.map(({ key, icon, iconBg }) => {
-          const exercises = key === "lowerBody" ? LOWER_BODY_EXERCISES : getExercisesByCategory(key);
-
-          return (
-            <View key={key} style={styles.categoryCard}>
-              <View style={styles.catTopRow}>
-                <View style={[styles.iconCircle, { backgroundColor: iconBg }]}>
-                  <Ionicons name={icon} size={18} color="#8A5A3C" />
-                </View>
-                <Text accessibilityRole="header" style={styles.catTitle}>
-                  {t(getExerciseCategoryTitleKey(key))}
-                </Text>
+        {PEER_EXERCISE_CATEGORIES.map(({ key, icon, iconBg, exercises }) => (
+          <View key={key} style={styles.categoryCard}>
+            <View style={styles.catTopRow}>
+              <View style={[styles.iconCircle, { backgroundColor: iconBg }]}>
+                <Ionicons name={icon} size={18} color="#8A5A3C" />
               </View>
-              {exercises.length > 0 ? (
-                <View style={styles.exerciseList}>
-                  {exercises.map(({ id, name, level }) =>
-                    renderExerciseRow(id, name, () => startExerciseSession(key, id), level)
-                  )}
-                </View>
-              ) : (
-                <Text style={styles.emptyCategory}>{t("exercise.noExercisesYet")}</Text>
-              )}
+              <Text accessibilityRole="header" style={styles.catTitle}>
+                {t(getExerciseCategoryTitleKey(key))}
+              </Text>
             </View>
-          );
-        })}
+            {exercises.length > 0 ? (
+              <View style={styles.exerciseList}>
+                {exercises.map((levels) => renderExercise(key, levels))}
+              </View>
+            ) : (
+              <Text style={styles.emptyCategory}>{t("exercise.noExercisesYet")}</Text>
+            )}
+          </View>
+        ))}
 
         <View style={styles.categoryCard}>
           <View style={styles.catTopRow}>
@@ -279,6 +324,7 @@ const createStyles = (colors: ContrastPalette) => {
   countText: { fontWeight: "900", color: colors.muted, fontSize: 12 },
 
   exerciseList: { marginTop: 10, gap: 10 },
+  levelList: { marginStart: 16 },
   exerciseRow: {
     backgroundColor: colors.bgTile,
     borderRadius: 12,
@@ -289,7 +335,6 @@ const createStyles = (colors: ContrastPalette) => {
     alignItems: "center",
     gap: 10,
   },
-  exerciseName: { fontWeight: "900", color: colors.text },
-  exerciseLevel: { marginTop: 2, color: colors.muted, fontWeight: "700", fontSize: 12 },
+  exerciseName: { flex: 1, fontWeight: "900", color: colors.text },
   });
 };
